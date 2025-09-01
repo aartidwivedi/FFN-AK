@@ -2,10 +2,11 @@ import os
 import onnx
 import onnxruntime as rt
 import numpy as np
+import sys
 
 single = "run_single_instance.py"
 # onnx_path = "benchmarks/acasxu/ACASXU_run2a_2_9_batch_2000.onnx"
-# prop_path = "benchmarks/acasxu/prop_1.vnnlib"
+# prop_path = "benchmarks/acasxu/prop_2.vnnlib"
 
 onnx_name = input("Model Name: ")
 prop_name = input("Property Name: ")
@@ -18,24 +19,30 @@ if not timeoutval:
     timeoutval = 300
 
 # Ensure output directory exists
-os.makedirs("prop_8_data", exist_ok=True)
+os.makedirs("prop_2_data", exist_ok=True)
 
 i = 0
-while i < 50:
-    os.system(f"python {single} -m {onnx_path} -p {prop_path} -o prop_8_data/{onnx_name}__{prop_name}__Loop{i}.txt -t {timeoutval}")
+while i < 10:
+
+    os.system(f"{sys.executable} {single} -m {onnx_path} -p {prop_path} -o prop_2_data/{onnx_name}__{prop_name}__Loop{i}.txt -t {timeoutval}")
+
+    #os.system(f"python {single} -m {onnx_path} -p {prop_path} -o prop_2_data/{onnx_name}__{prop_name}__Loop{i}.txt -t {timeoutval}")
     i += 1
 
 # Merging time
-def merge_adversarial_files(onnx_name, prop_name, num_loops=50):
+def merge_adversarial_files(onnx_name, prop_name, num_loops=10):
     """Merge adversarial inputs from all loop files"""
     merged_adv_content = []
     merged_nonadv_content = []
     
     for i in range(num_loops):
         # Check main adversarial file
-        filename_adv = f"{onnx_name}__{prop_name}__Loop{i}.txt"
+        #filename_adv = f"{onnx_name}__{prop_name}__Loop{i}.txt"
+        filename_adv = f"prop_2_data/{onnx_name}__{prop_name}__Loop{i}.txt"
+
+
         # Check separate non-adversarial file
-        filename_nonadv = f"{onnx_name}__{prop_name}__Loop{i}_non_adversarial.txt"
+        filename_nonadv = f"prop_2_data/{onnx_name}__{prop_name}__Loop{i}_non_adversarial.txt"
         
         # Process adversarial file
         try:
@@ -67,7 +74,7 @@ def merge_adversarial_files(onnx_name, prop_name, num_loops=50):
                             
                         if in_adversarial_section and line_stripped.startswith('[') and line_stripped.endswith(']'):
                             merged_adv_content.append(line_stripped + '\n')
-                            print(f"  Added adversarial input: {line_stripped[:50]}...")
+                            print(f"  Added adversarial input: {line_stripped[:10]}...")
                 else:
                     print(f"No adversarial inputs found in {filename_adv}")
             
@@ -93,7 +100,7 @@ def merge_adversarial_files(onnx_name, prop_name, num_loops=50):
                     
                     if line_stripped.startswith('[') and line_stripped.endswith(']'):
                         merged_nonadv_content.append(line_stripped + '\n')
-                        print(f"  Added non-adversarial input: {line_stripped[:50]}...")
+                        print(f"  Added non-adversarial input: {line_stripped[:10]}...")
             else:
                 print(f"No non-adversarial inputs found in {filename_nonadv}")
             
@@ -104,7 +111,7 @@ def merge_adversarial_files(onnx_name, prop_name, num_loops=50):
     
     # Write merged adversarial file
     if merged_adv_content:
-        with open('prop_8_data/adv_merged.txt', 'w') as file:
+        with open('prop_2_data/adv_merged.txt', 'w') as file:
             file.writelines(merged_adv_content)
         print(f"Created 'adv_merged.txt' with {len(merged_adv_content)} adversarial inputs")
     else:
@@ -112,7 +119,7 @@ def merge_adversarial_files(onnx_name, prop_name, num_loops=50):
     
     # Write merged non-adversarial file
     if merged_nonadv_content:
-        with open('prop_8_data/nonadv_merged.txt', 'w') as file:
+        with open('prop_2_data/nonadv_merged.txt', 'w') as file:
             file.writelines(merged_nonadv_content)
         print(f"Created 'nonadv_merged.txt' with {len(merged_nonadv_content)} non-adversarial inputs")
     else:
@@ -155,12 +162,13 @@ def remove_duplicates_from_file(filename):
     except FileNotFoundError:
         print(f"File {filename} not found for duplicate removal")
 
-if os.path.exists('prop_8_data/adv_merged.txt'):
-    remove_duplicates_from_file('adv_merged.txt')
+if os.path.exists('prop_2_data/adv_merged.txt'):
+    remove_duplicates_from_file('prop_2_data/adv_merged.txt')
 
-if os.path.exists('prop_8_data/nonadv_merged.txt'):
-    remove_duplicates_from_file('nonadv_merged.txt')
+if os.path.exists('prop_2_data/nonadv_merged.txt'):
+    remove_duplicates_from_file('prop_2_data/nonadv_merged.txt')
 
+# Get ONNX outputs for each adversarial input and save to new file
 def get_onnx_outputs(onnx_path, input_vector):
     # Load ONNX model
     sess = rt.InferenceSession(onnx_path)
@@ -172,12 +180,17 @@ def get_onnx_outputs(onnx_path, input_vector):
     # Flatten output to 1D list
     return outputs[0].flatten().tolist()
 
-def merge_adversarial_files_with_outputs(onnx_name, prop_name, onnx_path, num_loops=30):
+def merge_adversarial_and_nonadversarial_files_with_outputs(onnx_name, prop_name, onnx_path, num_loops=10):
     merged_adv_content = []
     merged_adv_with_outputs = []
+    merged_nonadv_content = []
+    merged_nonadv_with_outputs = []
 
     for i in range(num_loops):
-        filename_adv = f"{onnx_name}__{prop_name}__Loop{i}.txt"
+        filename_adv = f"prop_2_data/{onnx_name}__{prop_name}__Loop{i}.txt"
+        filename_nonadv = f"prop_2_data/{onnx_name}__{prop_name}__Loop{i}_non_adversarial.txt"
+
+        #filename_adv = f"{onnx_name}__{prop_name}__Loop{i}.txt"
         try:
             with open(filename_adv, 'r') as file:
                 lines = file.readlines()
@@ -200,16 +213,40 @@ def merge_adversarial_files_with_outputs(onnx_name, prop_name, onnx_path, num_lo
                     merged_adv_with_outputs.append(f"{line_stripped} => {output_vector}\n")
         except Exception as e:
             print(f"Error processing {filename_adv}: {e}")
+            
+        try:
+            with open(filename_nonadv, 'r') as file:
+                lines = file.readlines()
+            for line in lines[1:]:  # Skip first line which contains "Status: non-adversarial inputs found"
+                line_stripped = line.strip()
+                if line_stripped.startswith('[') and line_stripped.endswith(']'):
+                    merged_nonadv_content.append(line_stripped + '\n')
+                    # Parse input vector
+                    input_vector = eval(line_stripped)
+                    # Get ONNX outputs
+                    output_vector = get_onnx_outputs(onnx_path, input_vector)
+                    # Save input and output together
+                    merged_nonadv_with_outputs.append(f"{line_stripped} => {output_vector}\n")
+        except Exception as e:
+            print(f"Error processing {filename_nonadv}: {e}")
 
     # Write merged adversarial file
-    with open('prop_8_data/adv_merged.txt', 'w') as file:
+    with open('prop_2_data/adv_merged.txt', 'w') as file:
         file.writelines(merged_adv_content)
     # Write merged adversarial file with outputs
-    with open('prop_8_data/adv_merged_with_outputs.txt', 'w') as file:
+    with open('prop_2_data/adv_merged_with_outputs.txt', 'w') as file:
         file.writelines(merged_adv_with_outputs)
     print(f"Created 'adv_merged_with_outputs.txt' with {len(merged_adv_with_outputs)} entries")
 
+    # Write merged non-adversarial file
+    with open('prop_2_data/nonadv_merged.txt', 'w') as file:
+        file.writelines(merged_nonadv_content)
+    # Write merged non-adversarial file with outputs
+    with open('prop_2_data/nonadv_merged_with_outputs.txt', 'w') as file:
+        file.writelines(merged_nonadv_with_outputs)
+    print(f"Created 'nonadv_merged_with_outputs.txt' with {len(merged_nonadv_with_outputs)} entries")
+
 # Usage after your loop:
-merge_adversarial_files_with_outputs(onnx_name, prop_name, onnx_path)
+merge_adversarial_and_nonadversarial_files_with_outputs(onnx_name, prop_name, onnx_path)
 
 
